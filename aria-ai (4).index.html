@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Aria — AI Assistant</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Mono:wght@300;400;500&display=swap');
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0d0f14; --surface: #161920; --border: #232735;
+    --accent: #c8a96e; --accent2: #7c9cb0; --text: #e8e4dc;
+    --muted: #6b7080; --bubble-ai: #1a1e2a; --bubble-user: #1f2535;
+  }
+  body { background: var(--bg); color: var(--text); font-family: 'DM Mono', monospace; font-size: 13px; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+
+  /* ── KEY SCREEN ── */
+  #keyScreen { position: fixed; inset: 0; background: var(--bg); display: flex; align-items: center; justify-content: center; z-index: 999; padding: 32px; }
+  .key-box { background: var(--surface); border: 1px solid var(--border); border-top: 3px solid var(--accent); padding: 36px; max-width: 480px; width: 100%; border-radius: 2px; }
+  .key-logo { font-family: 'DM Serif Display', serif; font-size: 28px; color: var(--accent); margin-bottom: 6px; }
+  .key-sub { color: var(--muted); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 28px; }
+  .key-label { font-size: 11px; color: var(--muted); letter-spacing: .06em; text-transform: uppercase; margin-bottom: 8px; }
+  .key-input { width: 100%; background: var(--bg); border: 1px solid var(--border); color: var(--text); font-family: 'DM Mono', monospace; font-size: 12px; padding: 10px 14px; border-radius: 2px; outline: none; transition: border-color .2s; margin-bottom: 16px; }
+  .key-input:focus { border-color: var(--accent); }
+  .key-input::placeholder { color: var(--muted); }
+  .key-btn { width: 100%; background: var(--accent); color: var(--bg); border: none; padding: 12px; font-family: 'DM Mono', monospace; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; cursor: pointer; border-radius: 2px; transition: opacity .2s; }
+  .key-btn:hover { opacity: .85; }
+  .key-error { color: #e07070; font-size: 11px; margin-top: 10px; display: none; }
+  .key-hint { font-size: 10px; color: var(--muted); margin-top: 14px; line-height: 1.6; }
+  .key-hint a { color: var(--accent2); text-decoration: none; }
+  .key-hint a:hover { text-decoration: underline; }
+
+  /* ── CHAT ── */
+  #chatScreen { display: none; flex-direction: column; height: 100vh; }
+  header { padding: 16px 24px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 12px; background: var(--surface); flex-shrink: 0; }
+  .avatar { width: 34px; height: 34px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--accent2)); display: flex; align-items: center; justify-content: center; font-family: 'DM Serif Display', serif; font-size: 15px; color: var(--bg); position: relative; flex-shrink: 0; }
+  .avatar::after { content: ''; position: absolute; inset: -2px; border-radius: 50%; border: 1px solid var(--accent); opacity: 0.4; animation: pulse 3s ease-in-out infinite; }
+  @keyframes pulse { 0%,100%{opacity:.4;transform:scale(1)} 50%{opacity:.1;transform:scale(1.1)} }
+  .header-info { flex: 1; min-width: 0; }
+  .header-name { font-family: 'DM Serif Display', serif; font-size: 15px; }
+  .header-status { font-size: 10px; color: var(--accent); letter-spacing:.08em; text-transform:uppercase; margin-top:1px; }
+  .status-dot { display:inline-block; width:5px; height:5px; background:var(--accent); border-radius:50%; margin-right:5px; animation:blink 2s ease-in-out infinite; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
+  .header-actions { display: flex; gap: 8px; flex-shrink: 0; }
+  .hdr-btn { background: none; border: 1px solid var(--border); color: var(--muted); font-family: 'DM Mono', monospace; font-size: 10px; letter-spacing: .06em; text-transform: uppercase; padding: 5px 10px; border-radius: 2px; cursor: pointer; transition: border-color .2s, color .2s; white-space: nowrap; }
+  .hdr-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .hdr-btn.danger:hover { border-color: #e07070; color: #e07070; }
+
+  /* ── OVERLAY ── */
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 199; display: none; }
+  .overlay.show { display: block; }
+
+  /* ── SIDEBAR ── */
+  #sidebar { position: fixed; top: 0; left: -300px; width: 300px; height: 100vh; background: var(--surface); border-right: 1px solid var(--border); z-index: 200; transition: left .3s ease; display: flex; flex-direction: column; }
+  #sidebar.open { left: 0; }
+  .sidebar-header { padding: 18px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+  .sidebar-title { font-family: 'DM Serif Display', serif; font-size: 14px; color: var(--accent); }
+  .sidebar-close { background: none; border: none; color: var(--muted); font-size: 20px; cursor: pointer; line-height: 1; padding: 0 4px; }
+  .sidebar-close:hover { color: var(--text); }
+  .new-chat-btn { margin: 12px; background: var(--accent); color: var(--bg); border: none; padding: 10px; font-family: 'DM Mono', monospace; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; border-radius: 2px; transition: opacity .2s; }
+  .new-chat-btn:hover { opacity: .85; }
+  .chat-list { flex: 1; overflow-y: auto; padding: 6px 8px; scrollbar-width: thin; }
+  .chat-item { padding: 10px 10px; border-radius: 2px; cursor: pointer; border: 1px solid transparent; margin-bottom: 4px; transition: background .15s, border-color .15s; position: relative; }
+  .chat-item:hover { background: var(--bubble-ai); border-color: var(--border); }
+  .chat-item.active { background: var(--bubble-ai); border-color: var(--accent); }
+  .chat-item-title { font-size: 12px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 52px; }
+  .chat-item-date { font-size: 10px; color: var(--muted); margin-top: 3px; }
+  .chat-item-actions { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); display: flex; gap: 4px; opacity: 0; transition: opacity .15s; }
+  .chat-item:hover .chat-item-actions,
+  .chat-item.active .chat-item-actions { opacity: 1; }
+  .icon-btn { background: none; border: none; color: var(--muted); font-size: 13px; cursor: pointer; padding: 2px 4px; border-radius: 2px; line-height: 1; transition: color .15s, background .15s; }
+  .icon-btn:hover { color: var(--text); background: var(--border); }
+  .icon-btn.del:hover { color: #e07070; background: #2a1010; }
+  .rename-input { width: 100%; background: var(--bg); border: 1px solid var(--accent); color: var(--text); font-family: 'DM Mono', monospace; font-size: 12px; padding: 4px 8px; border-radius: 2px; outline: none; margin-bottom: 2px; }
+
+  /* ── SETTINGS PANEL ── */
+  #settingsPanel { position: fixed; top: 0; right: -340px; width: 340px; height: 100vh; background: var(--surface); border-left: 1px solid var(--border); z-index: 200; transition: right .3s ease; display: flex; flex-direction: column; }
+  #settingsPanel.open { right: 0; }
+  .settings-header { padding: 18px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+  .settings-title { font-family: 'DM Serif Display', serif; font-size: 14px; color: var(--accent); }
+  .settings-body { flex: 1; overflow-y: auto; padding: 20px 16px; display: flex; flex-direction: column; gap: 24px; }
+  .setting-group { display: flex; flex-direction: column; gap: 8px; }
+  .setting-label { font-size: 11px; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+  .setting-desc { font-size: 11px; color: var(--muted); line-height: 1.5; margin-top: -4px; }
+  .setting-select { width: 100%; background: var(--bg); border: 1px solid var(--border); color: var(--text); font-family: 'DM Mono', monospace; font-size: 12px; padding: 10px 12px; border-radius: 2px; outline: none; cursor: pointer; transition: border-color .2s; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%236b7080' d='M6 8L1 3h10z'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; }
+  .setting-select:focus { border-color: var(--accent); }
+  .settings-divider { border: none; border-top: 1px solid var(--border); }
+  .setting-danger-btn { background: none; border: 1px solid #5a2020; color: #e07070; font-family: 'DM Mono', monospace; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; padding: 10px 14px; border-radius: 2px; cursor: pointer; transition: background .2s; text-align: left; }
+  .setting-danger-btn:hover { background: #2a1010; }
+  .settings-footer { padding: 16px; border-top: 1px solid var(--border); font-size: 10px; color: var(--muted); line-height: 1.6; }
+
+  /* ── MESSAGES ── */
+  .messages { flex:1; overflow-y:auto; padding:28px 20px; display:flex; flex-direction:column; gap:20px; scrollbar-width:thin; scrollbar-color:var(--border) transparent; }
+  .msg { display:flex; gap:10px; animation:fadeUp .3s ease forwards; opacity:0; }
+  @keyframes fadeUp { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+  .msg.user { flex-direction:row-reverse; }
+  .msg-avatar { width:28px; height:28px; border-radius:50%; flex-shrink:0; display:flex; align-items:center; justify-content:center; font-size:11px; font-family:'DM Serif Display',serif; margin-top:2px; }
+  .msg.ai .msg-avatar { background:linear-gradient(135deg,var(--accent),var(--accent2)); color:var(--bg); }
+  .msg.user .msg-avatar { background:var(--bubble-user); color:var(--muted); border:1px solid var(--border); }
+  .msg.error .msg-avatar { background:#3a1010; color:#e07070; border:1px solid #5a2020; }
+  .bubble { max-width:75%; padding:12px 16px; border-radius:2px; line-height:1.65; }
+  .msg.ai .bubble { background:var(--bubble-ai); border:1px solid var(--border); border-left:2px solid var(--accent); }
+  .msg.user .bubble { background:var(--bubble-user); border:1px solid var(--border); border-right:2px solid var(--accent2); text-align:right; }
+  .msg.error .bubble { background:#1a1010; border:1px solid #5a2020; border-left:2px solid #e07070; color:#e07070; font-size:11px; }
+  .typing-indicator { display:flex; gap:4px; align-items:center; }
+  .typing-indicator span { width:5px; height:5px; background:var(--accent); border-radius:50%; animation:bounce 1.4s ease-in-out infinite; }
+  .typing-indicator span:nth-child(2){animation-delay:.2s;background:var(--accent2)}
+  .typing-indicator span:nth-child(3){animation-delay:.4s}
+  @keyframes bounce{0%,80%,100%{transform:translateY(0);opacity:.4}40%{transform:translateY(-5px);opacity:1}}
+
+  /* ── INPUT ── */
+  .input-area { padding:16px 20px; border-top:1px solid var(--border); background:var(--surface); display:flex; gap:10px; align-items:flex-end; flex-shrink:0; }
+  textarea { flex:1; background:var(--bg); border:1px solid var(--border); color:var(--text); font-family:'DM Mono',monospace; font-size:13px; padding:10px 14px; border-radius:2px; resize:none; outline:none; line-height:1.5; min-height:40px; max-height:120px; transition:border-color .2s; }
+  textarea:focus { border-color:var(--accent); }
+  textarea::placeholder { color:var(--muted); }
+  button.send { background:var(--accent); color:var(--bg); border:none; padding:10px 18px; font-family:'DM Mono',monospace; font-size:11px; letter-spacing:.08em; text-transform:uppercase; cursor:pointer; border-radius:2px; transition:opacity .2s, transform .1s; flex-shrink:0; height:40px; }
+  button.send:hover{opacity:.85} button.send:active{transform:scale(.97)} button.send:disabled{opacity:.4;cursor:not-allowed}
+</style>
+</head>
+<body>
+
+<!-- KEY SCREEN -->
+<div id="keyScreen">
+  <div class="key-box">
+    <div class="key-logo">Aria</div>
+    <div class="key-sub">AI Assistant · Powered by Claude</div>
+    <div class="key-label">Your Anthropic API Key</div>
+    <input class="key-input" id="keyInput" type="password" placeholder="sk-ant-..." autocomplete="off" />
+    <button class="key-btn" onclick="startChat()">Start Aria →</button>
+    <div class="key-error" id="keyError"></div>
+    <div class="key-hint">
+      Your key is stored locally in your browser — your chats are saved and available next time you open the app with the same key.<br><br>
+      Get a key at <a href="https://console.anthropic.com" target="_blank">console.anthropic.com</a>
+    </div>
+  </div>
+</div>
+
+<!-- OVERLAY -->
+<div class="overlay" id="overlay" onclick="closeAll()"></div>
+
+<!-- SIDEBAR (chats) -->
+<div id="sidebar">
+  <div class="sidebar-header">
+    <div class="sidebar-title">Chats</div>
+    <button class="sidebar-close" onclick="closeSidebar()">×</button>
+  </div>
+  <button class="new-chat-btn" onclick="newChat()">+ New chat</button>
+  <div class="chat-list" id="chatList"></div>
+</div>
+
+<!-- SETTINGS PANEL -->
+<div id="settingsPanel">
+  <div class="settings-header">
+    <div class="settings-title">Settings</div>
+    <button class="sidebar-close" onclick="closeSettings()">×</button>
+  </div>
+  <div class="settings-body">
+
+    <div class="setting-group">
+      <div class="setting-label">Default language</div>
+      <div class="setting-desc">Aria will respond in this language by default. You can always write in any language and she will follow along.</div>
+      <select class="setting-select" id="langSelect" onchange="saveLang()">
+        <option value="English">🇬🇧 English</option>
+        <option value="Swedish">🇸🇪 Svenska</option>
+        <option value="Norwegian">🇳🇴 Norsk</option>
+        <option value="Danish">🇩🇰 Dansk</option>
+        <option value="Finnish">🇫🇮 Suomi</option>
+        <option value="German">🇩🇪 Deutsch</option>
+        <option value="French">🇫🇷 Français</option>
+        <option value="Spanish">🇪🇸 Español</option>
+        <option value="Italian">🇮🇹 Italiano</option>
+        <option value="Portuguese">🇵🇹 Português</option>
+        <option value="Dutch">🇳🇱 Nederlands</option>
+        <option value="Polish">🇵🇱 Polski</option>
+        <option value="Japanese">🇯🇵 日本語</option>
+        <option value="Chinese">🇨🇳 中文</option>
+        <option value="Arabic">🇸🇦 العربية</option>
+      </select>
+    </div>
+
+    <hr class="settings-divider">
+
+    <div class="setting-group">
+      <div class="setting-label">Account</div>
+      <button class="setting-danger-btn" onclick="resetKey()">⟳ Switch API key</button>
+    </div>
+
+    <div class="setting-group">
+      <div class="setting-label">Data</div>
+      <button class="setting-danger-btn" onclick="clearAllChats()">✕ Delete all chats</button>
+    </div>
+
+  </div>
+  <div class="settings-footer">
+    Aria · Powered by Claude (claude-sonnet-4)<br>
+    Your data is stored locally in this browser only.
+  </div>
+</div>
+
+<!-- CHAT SCREEN -->
+<div id="chatScreen">
+  <header>
+    <div class="avatar">A</div>
+    <div class="header-info">
+      <div class="header-name">Aria — AI Assistant</div>
+      <div class="header-status"><span class="status-dot"></span>online · ready to help</div>
+    </div>
+    <div class="header-actions">
+      <button class="hdr-btn" onclick="openSidebar()">☰ Chats</button>
+      <button class="hdr-btn" onclick="newChat()">+ New</button>
+      <button class="hdr-btn" onclick="openSettings()">⚙ Settings</button>
+    </div>
+  </header>
+  <div class="messages" id="messages"></div>
+  <div class="input-area">
+    <textarea id="input" placeholder="Write a message..." rows="1"></textarea>
+    <button class="send" id="sendBtn">Send</button>
+  </div>
+</div>
+
+<script>
+  // ── STATE ──
+  let API_KEY = localStorage.getItem('aria_api_key') || '';
+  let currentChatId = null;
+  let history = [];
+  let renamingId = null;
+
+  const keyScreen     = document.getElementById('keyScreen');
+  const chatScreen    = document.getElementById('chatScreen');
+  const keyInput      = document.getElementById('keyInput');
+  const keyError      = document.getElementById('keyError');
+  const container     = document.getElementById('messages');
+  const input         = document.getElementById('input');
+  const btn           = document.getElementById('sendBtn');
+
+  // ── SETTINGS ──
+  function getSettings() {
+    try { return JSON.parse(localStorage.getItem('aria_settings') || '{}'); } catch { return {}; }
+  }
+  function saveSettings(s) { localStorage.setItem('aria_settings', JSON.stringify(s)); }
+  function getLang() { return getSettings().language || 'English'; }
+
+  function saveLang() {
+    const s = getSettings();
+    s.language = document.getElementById('langSelect').value;
+    saveSettings(s);
+  }
+
+  function buildSystemPrompt() {
+    const lang = getLang();
+    return `You are Aria, an intelligent and warm AI assistant with broad general knowledge. You can answer questions about history, science, culture, geography, society, technology, and much more.
+
+Your default language is ${lang}. Always respond in ${lang} UNLESS the user writes to you in a different language — in that case, switch to their language and keep responding in it for the rest of the conversation.
+
+You are thoughtful, a little philosophical, and genuinely interested in helping. Keep answers informative but concise — no unnecessary filler. Do not start replies with "Of course!" or similar filler phrases.`;
+  }
+
+  // ── STORAGE ──
+  function storageKey() { return 'aria_chats_' + btoa(API_KEY).slice(0, 16); }
+  function loadChats() { try { return JSON.parse(localStorage.getItem(storageKey()) || '[]'); } catch { return []; } }
+  function saveChats(c) { localStorage.setItem(storageKey(), JSON.stringify(c)); }
+  function getChatById(id) { return loadChats().find(c => c.id === id); }
+  function upsertChat(chat) {
+    const chats = loadChats();
+    const idx = chats.findIndex(c => c.id === chat.id);
+    if (idx >= 0) chats[idx] = chat; else chats.unshift(chat);
+    saveChats(chats);
+  }
+  function deleteChatById(id) { saveChats(loadChats().filter(c => c.id !== id)); }
+  function generateId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+  function formatDate(ts) {
+    return new Date(ts).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  }
+  function escHtml(t) { return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+  // ── BOOT ──
+  if (API_KEY) showChatScreen();
+  keyInput.addEventListener('keydown', e => { if (e.key === 'Enter') startChat(); });
+
+  function startChat() {
+    const key = keyInput.value.trim();
+    if (!key.startsWith('sk-ant-')) {
+      keyError.style.display = 'block';
+      keyError.textContent = 'Key must start with sk-ant-...';
+      return;
+    }
+    API_KEY = key;
+    localStorage.setItem('aria_api_key', key);
+    showChatScreen();
+  }
+
+  function showChatScreen() {
+    keyScreen.style.display = 'none';
+    chatScreen.style.display = 'flex';
+    // Apply saved language to select
+    document.getElementById('langSelect').value = getLang();
+    renderChatList();
+    const chats = loadChats();
+    if (chats.length > 0) loadChat(chats[0].id);
+    else newChat();
+  }
+
+  // ── CHAT MANAGEMENT ──
+  function newChat() {
+    currentChatId = generateId();
+    history = [];
+    container.innerHTML = '';
+    addMsg('ai', 'Hello! I\'m Aria. Ask me anything — history, science, culture, or whatever\'s on your mind!', false);
+    closeAll();
+    input.focus();
+    renderChatList();
+  }
+
+  function loadChat(id) {
+    const chat = getChatById(id);
+    if (!chat) return;
+    currentChatId = id;
+    history = chat.messages || [];
+    container.innerHTML = '';
+    (chat.display || []).forEach(m => {
+      const el = document.createElement('div');
+      el.className = `msg ${m.role}`;
+      el.style.opacity = '1';
+      el.innerHTML = `<div class="msg-avatar">${m.role === 'ai' ? 'A' : 'You'}</div><div class="bubble">${m.html}</div>`;
+      container.appendChild(el);
+    });
+    container.scrollTop = container.scrollHeight;
+    closeAll();
+    renderChatList();
+  }
+
+  // ── RENAME ──
+  function startRename(id, e) {
+    e.stopPropagation();
+    renamingId = id;
+    renderChatList();
+    setTimeout(() => {
+      const inp = document.getElementById('rename-' + id);
+      if (inp) { inp.focus(); inp.select(); }
+    }, 30);
+  }
+
+  function commitRename(id, e) {
+    if (e && e.key && e.key !== 'Enter') return;
+    const inp = document.getElementById('rename-' + id);
+    if (!inp) return;
+    const newTitle = inp.value.trim();
+    if (newTitle) {
+      const chat = getChatById(id);
+      if (chat) { chat.title = newTitle; upsertChat(chat); }
+    }
+    renamingId = null;
+    renderChatList();
+  }
+
+  function cancelRename(e) {
+    if (e.key === 'Escape') { renamingId = null; renderChatList(); }
+  }
+
+  function renderChatList() {
+    const list = document.getElementById('chatList');
+    const chats = loadChats();
+    if (chats.length === 0) {
+      list.innerHTML = '<div style="padding:16px;color:var(--muted);font-size:11px;text-align:center;">No saved chats yet</div>';
+      return;
+    }
+    list.innerHTML = chats.map(c => {
+      const isRenaming = renamingId === c.id;
+      return `
+        <div class="chat-item ${c.id === currentChatId ? 'active' : ''}" onclick="${isRenaming ? '' : `loadChat('${c.id}')`}">
+          ${isRenaming
+            ? `<input id="rename-${c.id}" class="rename-input" value="${escHtml(c.title)}"
+                onkeydown="commitRename('${c.id}', event); cancelRename(event)"
+                onblur="commitRename('${c.id}')"
+                onclick="event.stopPropagation()" />`
+            : `<div class="chat-item-title">${escHtml(c.title)}</div>`}
+          <div class="chat-item-date">${formatDate(c.updatedAt)}</div>
+          <div class="chat-item-actions">
+            <button class="icon-btn" title="Rename" onclick="startRename('${c.id}', event)">✎</button>
+            <button class="icon-btn del" title="Delete" onclick="event.stopPropagation(); deleteChat('${c.id}')">×</button>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  function deleteChat(id) {
+    deleteChatById(id);
+    if (currentChatId === id) newChat();
+    else renderChatList();
+  }
+
+  function clearAllChats() {
+    if (!confirm('Delete all chats? This cannot be undone.')) return;
+    saveChats([]);
+    newChat();
+    closeSettings();
+  }
+
+  // ── PANELS ──
+  function openSidebar() {
+    document.getElementById('sidebar').classList.add('open');
+    document.getElementById('overlay').classList.add('show');
+    document.getElementById('settingsPanel').classList.remove('open');
+    renderChatList();
+  }
+  function closeSidebar() {
+    renamingId = null;
+    document.getElementById('sidebar').classList.remove('open');
+    document.getElementById('overlay').classList.remove('show');
+  }
+  function openSettings() {
+    document.getElementById('settingsPanel').classList.add('open');
+    document.getElementById('overlay').classList.add('show');
+    document.getElementById('sidebar').classList.remove('open');
+    document.getElementById('langSelect').value = getLang();
+  }
+  function closeSettings() {
+    document.getElementById('settingsPanel').classList.remove('open');
+    document.getElementById('overlay').classList.remove('show');
+  }
+  function closeAll() {
+    closeSidebar();
+    closeSettings();
+  }
+
+  function resetKey() {
+    if (!confirm('Switch API key? Your chats will still be here if you log in with the same key again.')) return;
+    localStorage.removeItem('aria_api_key');
+    location.reload();
+  }
+
+  // ── MESSAGES ──
+  function addMsg(role, html, save = true) {
+    const el = document.createElement('div');
+    el.className = `msg ${role}`;
+    const label = role === 'ai' ? 'A' : role === 'error' ? '!' : 'You';
+    el.innerHTML = `<div class="msg-avatar">${label}</div><div class="bubble">${html}</div>`;
+    container.appendChild(el);
+    container.scrollTop = container.scrollHeight;
+
+    if (save && currentChatId && role !== 'error') {
+      const chats = loadChats();
+      const existing = chats.find(c => c.id === currentChatId);
+      const display = existing ? [...(existing.display || []), { role, html }] : [{ role, html }];
+      const title = existing?.title || (role === 'user' ? html.replace(/<br>/g,' ').replace(/<[^>]+>/g,'').slice(0, 48) : 'New chat');
+      upsertChat({ id: currentChatId, title, messages: history, display, updatedAt: Date.now() });
+      renderChatList();
+    }
+  }
+
+  function showTyping() {
+    const el = document.createElement('div');
+    el.className = 'msg ai'; el.id = 'typing';
+    el.innerHTML = `<div class="msg-avatar">A</div><div class="bubble"><div class="typing-indicator"><span></span><span></span><span></span></div></div>`;
+    container.appendChild(el);
+    container.scrollTop = container.scrollHeight;
+  }
+
+  input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+  input.addEventListener('input', () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 120) + 'px'; });
+  btn.addEventListener('click', send);
+
+  async function send() {
+    const text = input.value.trim();
+    if (!text || btn.disabled) return;
+    input.value = ''; input.style.height = 'auto'; btn.disabled = true;
+
+    const userHtml = escHtml(text).replace(/\n/g, '<br>');
+    addMsg('user', userHtml);
+    history.push({ role: 'user', content: text });
+    showTyping();
+
+    try {
+      const res = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-api-key': API_KEY,
+          'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true'
+        },
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-20250514',
+          max_tokens: 1000,
+          system: buildSystemPrompt(),
+          messages: history
+        })
+      });
+
+      const data = await res.json();
+      document.getElementById('typing')?.remove();
+
+      if (!res.ok || data.error) {
+        if (data.error?.type === 'authentication_error') {
+          addMsg('error', `Invalid API key. <span style="cursor:pointer;text-decoration:underline" onclick="resetKey()">Click here to switch.</span>`, false);
+          localStorage.removeItem('aria_api_key');
+        } else {
+          addMsg('error', `Error: ${data.error?.message || 'HTTP ' + res.status}`, false);
+        }
+      } else {
+        const reply = data.content?.find(b => b.type === 'text')?.text || '(empty response)';
+        const replyHtml = escHtml(reply).replace(/\n/g, '<br>');
+        addMsg('ai', replyHtml);
+        history.push({ role: 'assistant', content: reply });
+        const existing = getChatById(currentChatId);
+        if (existing) { existing.messages = history; existing.updatedAt = Date.now(); upsertChat(existing); }
+      }
+    } catch(e) {
+      document.getElementById('typing')?.remove();
+      addMsg('error', `Network error: ${e.message}`, false);
+    }
+
+    btn.disabled = false;
+    input.focus();
+  }
+</script>
+</body>
+</html>
